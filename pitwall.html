@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pit Wall - KM-Waechter</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0e1116; --card:#171c24; --line:#262d38; --text:#e6e9ee; --mute:#8b95a5;
+          --red:#ef4444; --amber:#f59e0b; --green:#22c55e; --grey:#64748b; --blue:#38bdf8; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, Segoe UI, sans-serif; }
+  header { padding:18px 28px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px; }
+  h1 { margin:0; font-size:22px; letter-spacing:.5px; } h1 span { color:var(--blue); }
+  .sub { color:var(--mute); font-size:12px; }
+  main { padding:20px 28px 40px; max-width:1200px; margin:0 auto; }
+  .banner { background:linear-gradient(90deg,#3a1d1d,#2b2410); border:1px solid #6b3a1d; border-radius:12px; padding:16px 20px; margin-bottom:18px; font-size:17px; }
+  .banner b { color:var(--amber); } .banner small { display:block; color:var(--mute); margin-top:4px; font-size:12px; }
+  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:18px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .tile .n { font-size:30px; font-weight:700; } .tile .l { color:var(--mute); font-size:12px; text-transform:uppercase; letter-spacing:.8px; }
+  .grid { display:grid; grid-template-columns:1.5fr 1fr; gap:16px; }
+  @media (max-width:900px) { .grid, .tiles { grid-template-columns:1fr 1fr; } .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:16px; }
+  .card h2 { margin:0 0 4px; font-size:15px; } .card p.hint { margin:0 0 12px; color:var(--mute); font-size:12px; }
+  .wall { display:flex; flex-wrap:wrap; gap:5px; }
+  .dot { width:15px; height:15px; border-radius:4px; cursor:help; } .dot.hit { outline:2px solid #fff; }
+  .red{background:var(--red)} .amber{background:var(--amber)} .green{background:var(--green)} .unknown{background:var(--grey)}
+  table { width:100%; border-collapse:collapse; font-size:13px; } th { text-align:left; color:var(--mute); font-weight:500; padding:4px 6px; }
+  td { padding:5px 6px; border-top:1px solid var(--line); }
+  .bar { background:#0b0e13; border-radius:4px; height:8px; width:90px; display:inline-block; vertical-align:middle; }
+  .bar i { display:block; height:100%; border-radius:4px; background:var(--blue); }
+  .pill { font-size:11px; padding:1px 7px; border-radius:99px; background:#3b1d1d; color:#fca5a5; }
+  .pill.ok { background:#12301d; color:#86efac; }
+  label.toggle { font-size:13px; color:var(--mute); cursor:pointer; }
+  input[type=range] { width:100%; accent-color:var(--blue); }
+  .big { font-size:34px; font-weight:700; margin:6px 0; }
+  .status { display:inline-block; padding:3px 12px; border-radius:99px; font-weight:700; color:#0b0e13; }
+  .gap { display:grid; grid-template-columns:120px 1fr 70px; gap:8px; align-items:center; font-size:13px; margin:6px 0; }
+  .gap .track { background:#0b0e13; height:10px; border-radius:5px; } .gap .fill { height:100%; border-radius:5px; }
+  .foot { color:var(--mute); font-size:11px; margin-top:24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PIT <span>WALL</span> &nbsp;<span class="sub">KM-Waechter fleet dashboard + Breakdown Radar</span></h1>
+  <div class="sub" id="rules"></div>
+</header>
+<main>
+  <div class="banner" id="banner">Loading...</div>
+  <div class="tiles" id="tiles"></div>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>Fleet wall</h2>
+        <p class="hint">One square per car. Red = due now (80% rule), amber = 60-80% worn, green = fine. White outline = Radar top-risk car.</p>
+        <div class="wall" id="wall"></div>
+      </div>
+      <div class="card">
+        <h2>Breakdown Radar - fix these first</h2>
+        <p class="hint">Risk 0-100 from distance since service, daily driving and load. <label class="toggle"><input type="checkbox" id="hidden"> only cars the 80% rule has NOT flagged</label></p>
+        <table><thead><tr><th>Car</th><th>Risk</th><th>Wear</th><th>Rule says</th><th>History</th></tr></thead><tbody id="rank"></tbody></table>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Live rule check</h2>
+        <p class="hint">Drag the odometer. The server runs the repo's real <code>needs_service()</code>. Last service at 0 km.</p>
+        <input type="range" id="odo" min="0" max="30000" step="50" value="9000">
+        <div>Odometer: <b id="odoVal">9,000</b> km &nbsp;
+          <label class="toggle"><input type="checkbox" id="noReading"> no last-service reading</label></div>
+        <div class="big" id="wearVal">-</div>
+        <span class="status" id="statusVal">-</span>
+        <p class="hint" style="margin-top:10px">Try 11,950 to 12,000: the flag flips at exactly 80% of 15,000 km.</p>
+      </div>
+      <div class="card">
+        <h2>What really predicts a breakdown?</h2>
+        <p class="hint">Cars that broke down vs. cars that did not, gap per column.</p>
+        <div id="gaps"></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">Fictional company (Vossberg Mobility). Demo data: fleet_history.csv, 120 cars. Radar scores come from analyze.py; rules from km_wachter.py.</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("en-US");
+const COLORS = {red:"var(--red)", amber:"var(--amber)", green:"var(--green)", unknown:"var(--grey)"};
+let DATA;
+
+function renderRank() {
+  const onlyHidden = $("hidden").checked;
+  const rows = DATA.cars.filter(c => !onlyHidden || !c.due).slice(0, 15);
+  $("rank").innerHTML = rows.map(c => `
+    <tr><td><b>${c.id}</b></td>
+      <td><span class="bar"><i style="width:${c.risk}%"></i></span> ${c.risk}</td>
+      <td>${c.wear}%</td>
+      <td><span class="dot ${c.status}" style="display:inline-block;vertical-align:middle"></span> ${c.due ? "DUE" : "not due"}</td>
+      <td>${c.broke_down ? '<span class="pill">broke down</span>' : '<span class="pill ok">ok</span>'}${c.suspect ? " (data?)" : ""}</td></tr>`).join("");
+}
+
+function render() {
+  const b = DATA.banner, r = DATA.rules, cars = DATA.cars;
+  $("rules").textContent = `Rules: ${fmt(r.interval_km)} km interval, flag at ${r.warn_at_percent}%`;
+  $("banner").innerHTML = `The ${r.warn_at_percent}% rule alone missed <b>${b.missed_by_rule} of ${b.broke_down}</b> breakdowns (it caught ${b.caught_by_rule}).
+    Adding the Radar's top ${b.radar_size} cars catches ${b.caught_by_radar} more: <b>${b.caught_by_both} of ${b.broke_down}</b>.
+    <small>Measured on the 120-car history. Distance since service is the strongest signal; total mileage and age are not.</small>`;
+  const count = s => cars.filter(c => c.status === s).length;
+  $("tiles").innerHTML = [["Cars", cars.length], ["Due now", count("red")], ["Getting close", count("amber")], ["Fine", count("green")]]
+    .map(([l, n]) => `<div class="tile"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+  const byId = [...cars].sort((a, c) => a.id.localeCompare(c.id));
+  $("wall").innerHTML = byId.map(c =>
+    `<div class="dot ${c.status}${c.in_radar_top ? " hit" : ""}" title="${c.id} | wear ${c.wear}% | risk ${c.risk}${c.broke_down ? " | broke down" : ""}"></div>`).join("");
+  const max = Math.max(...DATA.gaps.map(g => Math.abs(g.gap_pct)));
+  $("gaps").innerHTML = DATA.gaps.map(g => `
+    <div class="gap"><span>${g.column}</span>
+      <div class="track"><div class="fill" style="width:${Math.max(2, Math.abs(g.gap_pct) / max * 100)}%;background:${g.verdict === "REAL GAP" ? "var(--red)" : "var(--grey)"}"></div></div>
+      <span>${g.gap_pct > 0 ? "+" : ""}${g.gap_pct}%</span></div>`).join("");
+  renderRank();
+}
+
+async function check() {
+  const odo = +$("odo").value;
+  $("odoVal").textContent = fmt(odo);
+  const q = `odometer=${odo}` + ($("noReading").checked ? "" : "&last_service_km=0");
+  const r = await (await fetch("/api/evaluate?" + q)).json();
+  $("wearVal").textContent = r.wear === null ? "unknown wear" : r.wear.toFixed(2) + "% worn";
+  const s = $("statusVal");
+  s.textContent = r.status === "red" ? "DUE FOR SERVICE" : r.status === "amber" ? "GETTING CLOSE" : r.status === "green" ? "FINE" : "NO READING - NOT FLAGGED";
+  s.style.background = COLORS[r.status];
+}
+
+$("odo").addEventListener("input", check);
+$("noReading").addEventListener("change", check);
+$("hidden").addEventListener("change", renderRank);
+fetch("/api/dashboard").then(r => r.json()).then(d => { DATA = d; render(); check(); });
+</script>
+</body>
+</html>

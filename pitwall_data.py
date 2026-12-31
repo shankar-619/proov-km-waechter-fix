@@ -22,7 +22,7 @@ def car_status(car: dict) -> dict:
         status = "amber"
     else:
         status = "green"
-    return {"wear": round(wear, 1), "due": needs_service(car), "status": status}
+    return {"wear": round(wear, 2), "due": needs_service(car), "status": status}
 
 
 def build_dashboard(history_file=analyze.HISTORY_FILE) -> dict:
